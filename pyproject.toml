@@ -1,0 +1,57 @@
+[project]
+name = "payment-service"
+version = "1.0.0"
+description = "Multi-tenant payment service supporting Razorpay, Stripe, and Paytm"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.109.0",
+    "uvicorn[standard]>=0.27.0",
+    "sqlalchemy[asyncio]>=2.0.25",
+    "asyncpg>=0.29.0",
+    "psycopg2-binary>=2.9.9",
+    "alembic>=1.13.1",
+    "pydantic>=2.5.3",
+    "pydantic-settings>=2.1.0",
+    "httpx>=0.26.0",
+    "python-multipart>=0.0.9",
+    "celery[redis]>=5.3.6",
+    "redis>=5.0.1",
+    "cryptography>=41.0.7",
+    "tenacity>=8.2.3",
+    "circuitbreaker>=2.0.0",
+    "razorpay>=1.4.1",
+    "stripe>=7.10.0",
+    "paytmchecksum>=1.7.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4.4",
+    "pytest-asyncio>=0.23.3",
+    "pytest-cov>=4.1.0",
+    "factory-boy>=3.3.0",
+    "faker>=22.0.0",
+    "ruff>=0.1.11",
+    "mypy>=1.8.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-v --tb=short"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.mypy]
+python_version = "3.11"
+strict = true

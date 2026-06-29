@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Payment Service Console</title>
+  <style>
+    :root {
+      --bg: #f5f7fa; --surface: #ffffff; --text: #111827; --muted: #6b7280;
+      --primary: #2563eb; --primary-hover: #1d4ed8; --success: #059669;
+      --success-bg: #ecfdf5; --danger: #dc2626; --border: #e5e7eb;
+      --code-bg: #0f172a; --code-text: #e2e8f0; --accent: #7c3aed;
+      --shadow: 0 1px 3px rgba(0,0,0,0.08), 0 4px 16px rgba(0,0,0,0.04);
+      --radius: 12px;
+    }
+    [data-theme="dark"] {
+      --bg: #0f172a; --surface: #1e293b; --text: #f1f5f9; --muted: #94a3b8;
+      --border: #334155; --code-bg: #020617; --shadow: 0 1px 3px rgba(0,0,0,0.3);
+    }
+    * { box-sizing: border-box; margin: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); padding: 0; min-height: 100vh; }
+
+    .topbar { background: var(--surface); border-bottom: 1px solid var(--border); padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 100; box-shadow: var(--shadow); }
+    .topbar h1 { font-size: 18px; font-weight: 700; }
+    .topbar .right { display: flex; align-items: center; gap: 12px; }
+    .health-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); display: inline-block; cursor: pointer; }
+    .health-dot.ok { background: var(--success); }
+    .health-dot.fail { background: var(--danger); }
+    .theme-toggle { background: var(--border); border: none; border-radius: 20px; width: 44px; height: 24px; cursor: pointer; position: relative; }
+    .theme-toggle::after { content: ""; position: absolute; width: 18px; height: 18px; border-radius: 50%; background: white; top: 3px; left: 3px; transition: transform 0.2s; }
+    [data-theme="dark"] .theme-toggle::after { transform: translateX(20px); }
+
+    .container { max-width: 900px; margin: 0 auto; padding: 24px; display: grid; gap: 16px; }
+
+    .step { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+    .step-header { padding: 14px 20px; display: flex; align-items: center; gap: 14px; cursor: pointer; user-select: none; }
+    .step-header:hover { background: var(--bg); }
+    .step-num { width: 30px; height: 30px; border-radius: 50%; background: var(--border); color: var(--muted); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; flex-shrink: 0; }
+    .step.active .step-num { background: var(--primary); color: white; }
+    .step.completed .step-num { background: var(--success); color: white; }
+    .step-title { font-weight: 600; font-size: 14px; flex: 1; }
+    .step-hint { font-size: 12px; color: var(--muted); }
+    .step.completed .step-hint { color: var(--success); }
+    .step-chevron { color: var(--muted); transition: transform 0.2s; font-size: 12px; }
+    .step.open .step-chevron { transform: rotate(180deg); }
+    .step-body { display: none; padding: 0 20px 20px; border-top: 1px solid var(--border); }
+    .step.open .step-body { display: block; padding-top: 16px; }
+    .step-desc { font-size: 13px; color: var(--muted); margin-bottom: 14px; line-height: 1.5; }
+
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+    .form-grid .full { grid-column: 1 / -1; }
+    label { display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px; }
+    input, textarea, select { width: 100%; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; font-size: 13px; transition: border-color 0.15s; }
+    input:focus, textarea:focus, select:focus { outline: none; border-color: var(--primary); }
+    textarea { min-height: 70px; resize: vertical; font-family: "SF Mono", "Fira Code", monospace; font-size: 12px; }
+
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    button { border: none; border-radius: 8px; padding: 9px 16px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.15s; display: inline-flex; align-items: center; gap: 6px; }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-secondary { background: var(--accent); color: white; }
+    .btn-ghost { background: var(--bg); color: var(--text); border: 1px solid var(--border); }
+    .btn-ghost:hover { background: var(--border); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.loading { pointer-events: none; opacity: 0.7; }
+    button.loading::after { content: "..."; }
+
+    .copy-wrap { position: relative; }
+    .copy-wrap input { padding-right: 56px; }
+    .copy-btn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); background: var(--primary); color: white; border: none; border-radius: 6px; padding: 3px 8px; font-size: 10px; font-weight: 700; cursor: pointer; }
+
+    .toast { position: fixed; bottom: 24px; right: 24px; padding: 12px 20px; border-radius: 10px; font-size: 13px; font-weight: 500; max-width: 460px; box-shadow: 0 8px 24px rgba(0,0,0,0.15); z-index: 200; transform: translateY(100px); opacity: 0; transition: all 0.3s; }
+    .toast.show { transform: translateY(0); opacity: 1; }
+    .toast.ok { background: var(--success); color: white; }
+    .toast.err { background: var(--danger); color: white; }
+
+    .output-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+    .output-panel-header { padding: 10px 16px; font-size: 12px; font-weight: 600; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+    .output-panel-header .copy-json { font-size: 10px; cursor: pointer; color: var(--primary); background: none; border: none; font-weight: 600; padding: 0; }
+    pre { margin: 0; padding: 14px; background: var(--code-bg); color: var(--code-text); font-size: 11px; line-height: 1.5; overflow: auto; min-height: 100px; max-height: 300px; font-family: "SF Mono", "Fira Code", "Consolas", monospace; }
+
+    @media (max-width: 768px) { .form-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <h1>Payment Service Console</h1>
+    <div class="right">
+      <span style="font-size:12px;color:var(--muted)">API</span>
+      <span class="health-dot" id="healthDot" title="Click to check health"></span>
+      <button class="theme-toggle" id="themeToggle" title="Toggle dark mode"></button>
+    </div>
+  </div>
+
+  <div class="container">
+
+    <!-- Step 1: Create Tenant -->
+    <div class="step active open" id="step1">
+      <div class="step-header" data-step="1">
+        <div class="step-num">1</div>
+        <div class="step-title">Create Tenant</div>
+        <div class="step-hint">Setup your merchant account</div>
+        <svg class="step-chevron" width="16" height="16" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"/></svg>
+      </div>
+      <div class="step-body">
+        <div class="step-desc">Create a tenant to get your API token. This token is used for all subsequent steps.</div>
+        <div class="form-grid">
+          <div><label>Tenant Name</label><input id="tenantName" value="Test Merchant"></div>
+          <div><label>Tenant Slug</label><input id="tenantSlug" value=""></div>
+        </div>
+        <div class="actions">
+          <button class="btn-primary" id="createTenantBtn">Create Tenant</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 2: Add Provider Config -->
+    <div class="step" id="step2">
+      <div class="step-header" data-step="2">
+        <div class="step-num">2</div>
+        <div class="step-title">Add Provider Credentials</div>
+        <div class="step-hint">Connect your payment gateway</div>
+        <svg class="step-chevron" width="16" height="16" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"/></svg>
+      </div>
+      <div class="step-body">
+        <div class="step-desc">Add your Razorpay/Stripe/Paytm test credentials. Get these from your provider dashboard.</div>
+        <div class="form-grid">
+          <div>
+            <label>Provider</label>
+            <select id="providerName">
+              <option value="razorpay">Razorpay</option>
+              <option value="stripe">Stripe</option>
+              <option value="paytm">Paytm</option>
+            </select>
+          </div>
+          <div class="full" id="credFieldsRazorpay">
+            <label>Razorpay Key ID</label>
+            <input id="credRzpKeyId" placeholder="rzp_test_XXXXX">
+            <label style="margin-top:10px">Razorpay Key Secret</label>
+            <input id="credRzpKeySecret" placeholder="Your key secret" type="password">
+            <label style="margin-top:10px">Razorpay Webhook Secret</label>
+            <input id="credRzpWebhookSecret" placeholder="Your webhook secret (optional)">
+          </div>
+          <div class="full" id="credFieldsStripe" style="display:none">
+            <label>Stripe Secret Key</label>
+            <input id="credStripeSecretKey" placeholder="sk_test_XXXXX" type="password">
+            <label style="margin-top:10px">Stripe Webhook Secret</label>
+            <input id="credStripeWebhookSecret" placeholder="whsec_XXXXX (optional)">
+          </div>
+          <div class="full" id="credFieldsPaytm" style="display:none">
+            <label>Paytm Merchant ID</label>
+            <input id="credPaytmMid" placeholder="YOUR_MID">
+            <label style="margin-top:10px">Paytm Merchant Key</label>
+            <input id="credPaytmKey" placeholder="Your merchant key" type="password">
+            <label style="margin-top:10px">Environment</label>
+            <select id="credPaytmEnv"><option value="test">Test (staging)</option><option value="production">Production</option></select>
+          </div>
+          <input type="hidden" id="providerCredentials">
+        </div>
+        <div class="actions">
+          <button class="btn-primary" id="addProviderBtn">Add Provider Config</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 3: Your Credentials (read-only summary) -->
+    <div class="step" id="step3">
+      <div class="step-header" data-step="3">
+        <div class="step-num">3</div>
+        <div class="step-title">Your Credentials</div>
+        <div class="step-hint">Copy these for your app</div>
+        <svg class="step-chevron" width="16" height="16" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"/></svg>
+      </div>
+      <div class="step-body">
+        <div class="step-desc">These were auto-filled from previous steps. Save the API token — it's shown only once.</div>
+        <div class="form-grid">
+          <div class="full"><label>API Base URL</label><input id="apiBase" value=""></div>
+          <div class="full"><label>Tenant API Token</label><div class="copy-wrap"><input id="tenantToken" placeholder="Auto-filled from Step 1"><button class="copy-btn" data-copy="tenantToken">Copy</button></div></div>
+          <div><label>Tenant ID</label><div class="copy-wrap"><input id="tenantId" placeholder="Auto-filled"><button class="copy-btn" data-copy="tenantId">Copy</button></div></div>
+          <div><label>Payment ID</label><div class="copy-wrap"><input id="paymentId" placeholder="Auto-filled from Step 4"><button class="copy-btn" data-copy="paymentId">Copy</button></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 4: Create Payment -->
+    <div class="step" id="step4">
+      <div class="step-header" data-step="4">
+        <div class="step-num">4</div>
+        <div class="step-title">Create Payment</div>
+        <div class="step-hint">Initiate a payment order</div>
+        <svg class="step-chevron" width="16" height="16" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"/></svg>
+      </div>
+      <div class="step-body">
+        <div class="step-desc" id="step4desc">Creates a payment order with the provider. Amount is in the smallest currency unit (e.g., 50000 paise = Rs 500, or 5000 cents = $50).</div>
+        <div class="form-grid">
+          <div><label>Amount (paise)</label><input id="amount" type="number" min="1" value="50000"></div>
+          <div><label>Currency</label><input id="currency" value="INR"></div>
+          <div><label>Payment Method</label><input id="paymentMethod" value="card"></div>
+          <div><label>Customer Email</label><input id="customerEmail" value="test@example.com"></div>
+          <div><label>Customer Phone</label><input id="customerPhone" value="9876543210"></div>
+          <div><label>Idempotency Key</label><input id="idempotencyKey" value=""></div>
+          <div><label>Return URL</label><input id="returnUrl" value="http://localhost:3000/success"></div>
+          <div><label>Webhook URL (optional)</label><input id="clientWebhookUrl" value=""></div>
+          <div class="full"><label>Metadata JSON</label><textarea id="paymentMetadata">{"order_id": "test-order-001"}</textarea></div>
+        </div>
+        <div class="actions">
+          <button class="btn-primary" id="createPaymentBtn">Create Payment</button>
+          <button class="btn-ghost" id="getPaymentBtn">Refresh Status</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 5: Open Checkout -->
+    <div class="step" id="step5">
+      <div class="step-header" data-step="5">
+        <div class="step-num">5</div>
+        <div class="step-title">Open Checkout</div>
+        <div class="step-hint" id="step5hint">Complete payment</div>
+        <svg class="step-chevron" width="16" height="16" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"/></svg>
+      </div>
+      <div class="step-body">
+        <div class="step-desc" id="step5desc">Complete the payment using the checkout flow.</div>
+        <div class="actions">
+          <button class="btn-primary" id="openCheckoutBtn" disabled>Open Checkout</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 6: Send Webhook -->
+    <div class="step" id="step6">
+      <div class="step-header" data-step="6">
+        <div class="step-num">6</div>
+        <div class="step-title">Send Webhook</div>
+        <div class="step-hint">Simulate provider callback</div>
+        <svg class="step-chevron" width="16" height="16" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"/></svg>
+      </div>
+      <div class="step-body">
+        <div class="step-desc" id="step6desc">In production, the provider sends this automatically after payment. Here you simulate it. If webhook secret is empty, enter it from your provider dashboard or <strong>skip this step</strong> — you can still verify in Step 7.</div>
+        <div class="form-grid">
+          <div><label>Webhook Tenant ID</label><input id="webhookTenantId" placeholder="Auto-filled"></div>
+          <div><label>Provider</label><select id="webhookProvider"><option value="razorpay">Razorpay</option><option value="stripe">Stripe</option><option value="paytm">Paytm</option></select></div>
+          <div><label>Webhook Secret</label><input id="webhookSecret" placeholder="Auto-filled from Step 2"></div>
+          <div><label>Generated Signature</label><input id="webhookSignature" placeholder="Auto-generated"></div>
+          <div class="full"><label>Webhook Payload JSON</label><textarea id="webhookPayload">{"event":"payment.captured","payload":{"payment":{"entity":{"id":"pay_test_123","order_id":"ORDER_ID","status":"captured"}}}}</textarea></div>
+        </div>
+        <div class="actions">
+          <button class="btn-ghost" id="generateWebhookSignatureBtn">Generate Signature</button>
+          <button class="btn-primary" id="sendWebhookBtn">Send Webhook</button>
+          <button class="btn-ghost" id="skipWebhookBtn">Skip to Verify</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 7: Verify Payment -->
+    <div class="step" id="step7">
+      <div class="step-header" data-step="7">
+        <div class="step-num">7</div>
+        <div class="step-title">Verify Payment</div>
+        <div class="step-hint">Client-side confirmation</div>
+        <svg class="step-chevron" width="16" height="16" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"/></svg>
+      </div>
+      <div class="step-body">
+        <div class="step-desc" id="step7desc">Confirms the payment from your side. After both webhook (Step 6) and verify succeed, payment status becomes <strong>COMPLETED</strong>. For Stripe, just click Verify — it checks the session status automatically. For Razorpay, the signature fields are auto-filled from checkout.</div>
+        <div class="form-grid">
+          <div><label>Payment ID</label><input id="verifyPaymentId" placeholder="Auto-filled from Step 4"></div>
+          <div><label>Provider Order ID</label><input id="providerOrderId" placeholder="Auto-filled"></div>
+          <div><label>Provider Payment ID</label><input id="providerPaymentId" placeholder="Auto-filled from checkout"></div>
+          <div><label>Signature</label><input id="providerSignature" placeholder="Auto-filled from checkout"></div>
+        </div>
+        <div class="actions">
+          <button class="btn-primary" id="verifyBtn">Verify Payment</button>
+          <button class="btn-ghost" id="checkStatusBtn">Check Final Status</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 8: Refund / Cancel -->
+    <div class="step" id="step8">
+      <div class="step-header" data-step="8">
+        <div class="step-num">8</div>
+        <div class="step-title">Refund or Cancel</div>
+        <div class="step-hint">Post-payment actions</div>
+        <svg class="step-chevron" width="16" height="16" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"/></svg>
+      </div>
+      <div class="step-body">
+        <div class="step-desc">Refund a completed payment (full or partial) or cancel a pending one.</div>
+        <div class="form-grid">
+          <div><label>Refund Amount (paise)</label><input id="refundAmount" type="number" min="1" value="50000"></div>
+          <div><label>Reason</label><input id="refundReason" value="Test refund"></div>
+        </div>
+        <div class="actions">
+          <button class="btn-primary" id="refundBtn">Refund Payment</button>
+          <button class="btn-ghost" id="cancelBtn">Cancel Payment</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 9: List Payments -->
+    <div class="step" id="step9">
+      <div class="step-header" data-step="9">
+        <div class="step-num">9</div>
+        <div class="step-title">List Payments</div>
+        <div class="step-hint">Tenant payment history</div>
+        <svg class="step-chevron" width="16" height="16" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"/></svg>
+      </div>
+      <div class="step-body">
+        <div class="step-desc">Fetches failed and cancelled payments for the current tenant using the tenant API token from Step 1.</div>
+        <div class="actions">
+          <button class="btn-primary" id="listPaymentsBtn">List Failed/Cancelled Payments</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Hidden extras -->
+    <input type="hidden" id="tenantKeyName" value="Console Key">
+
+    <!-- Response Panel -->
+    <div class="output-panel">
+      <div class="output-panel-header">
+        <span>API Response</span>
+        <button class="copy-json" data-panel="latestOutput">Copy JSON</button>
+      </div>
+      <pre id="latestOutput">{}</pre>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <script>
+    const state = { checkout: null };
+    const $ = id => document.getElementById(id);
+    const els = {};
+    [
+      "apiBase","tenantToken","tenantId","paymentId","tenantName","tenantSlug",
+      "providerName","providerCredentials","tenantKeyName","amount","currency","paymentMethod",
+      "customerEmail","customerPhone","idempotencyKey","returnUrl","clientWebhookUrl",
+      "paymentMetadata","verifyPaymentId","providerOrderId","providerPaymentId","providerSignature",
+      "refundAmount","refundReason","webhookTenantId","webhookProvider","webhookSecret",
+      "webhookSignature","webhookPayload","latestOutput","openCheckoutBtn","toast","healthDot"
+    ].forEach(id => els[id] = $(id));
+
+    // ─── Theme ───
+    $("themeToggle").addEventListener("click", () => {
+      const next = document.documentElement.dataset.theme === "dark" ? "" : "dark";
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem("theme", next);
+    });
+    if (localStorage.getItem("theme") === "dark") document.documentElement.dataset.theme = "dark";
+
+    // ─── Toast ───
+    let toastTimer;
+    function toast(msg, ok = true) {
+      clearTimeout(toastTimer);
+      els.toast.textContent = msg;
+      els.toast.className = `toast show ${ok ? "ok" : "err"}`;
+      toastTimer = setTimeout(() => els.toast.classList.remove("show"), 4000);
+    }
+
+    // ─── Helpers ───
+    function pretty(el, data) { el.textContent = JSON.stringify(data, null, 2); }
+    function parseJson(v, label) { try { return JSON.parse(v || "{}"); } catch { throw new Error(`${label}: invalid JSON`); } }
+    function newKey(prefix) { return `${prefix}-${Date.now()}`; }
+    function apiBase() { return els.apiBase.value.trim().replace(/\/$/, ""); }
+    function tenantAuth() {
+      const t = els.tenantToken.value.trim();
+      if (!t) throw new Error("Tenant token required — complete Step 1 first.");
+      return t.startsWith("Bearer ") ? t : `Bearer ${t}`;
+    }
+
+    async function api(path, options = {}) {
+      const res = await fetch(`${apiBase()}${path}`, options);
+      const data = await res.json().catch(() => ({}));
+      pretty(els.latestOutput, data);
+      if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+      return data;
+    }
+
+    // ─── Step management ───
+    document.querySelectorAll(".step-header").forEach(h => {
+      h.addEventListener("click", () => h.parentElement.classList.toggle("open"));
+    });
+    function activateStep(n) {
+      document.querySelectorAll(".step").forEach(s => s.classList.remove("open", "active"));
+      $(`step${n}`).classList.add("open", "active");
+      $(`step${n}`).scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    function markDone(n) { $(`step${n}`).classList.add("completed"); $(`step${n}`).classList.remove("active"); }
+
+    // ─── Copy buttons ───
+    document.querySelectorAll(".copy-btn").forEach(btn => {
+      btn.addEventListener("click", e => { e.stopPropagation(); navigator.clipboard.writeText($(btn.dataset.copy).value); btn.textContent = "Done!"; setTimeout(() => btn.textContent = "Copy", 1200); });
+    });
+    document.querySelectorAll(".copy-json").forEach(btn => {
+      btn.addEventListener("click", e => { e.stopPropagation(); navigator.clipboard.writeText($(btn.dataset.panel).textContent); btn.textContent = "Copied!"; setTimeout(() => btn.textContent = "Copy JSON", 1200); });
+    });
+
+    // ─── Loading ───
+    async function withLoading(btn, fn) {
+      btn.classList.add("loading"); btn.disabled = true;
+      try { await fn(); } finally { btn.classList.remove("loading"); btn.disabled = false; }
+    }
+
+    // ─── Health ───
+    async function checkHealth() {
+      try { await api("/health"); els.healthDot.className = "health-dot ok"; }
+      catch { els.healthDot.className = "health-dot fail"; }
+    }
+    els.healthDot.addEventListener("click", checkHealth);
+
+    // ─── Step 1: Create Tenant ───
+    async function createTenant() {
+      const slug = els.tenantSlug.value.trim() || `console-${Date.now()}`;
+      const data = await api("/v1/tenants", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: els.tenantName.value.trim(), slug })
+      });
+      els.tenantSlug.value = slug;
+      els.tenantId.value = data.id;
+      els.webhookTenantId.value = data.id;
+      if (data.api_key) els.tenantToken.value = data.api_key;
+      toast("Tenant created! API token auto-filled.");
+      markDone(1);
+      activateStep(2);
+    }
+
+    // ─── Step 2: Add Provider ───
+    async function addProviderConfig() {
+      const tid = els.tenantId.value.trim();
+      if (!tid) throw new Error("Complete Step 1 first.");
+      const credsJson = buildCredentialsJson();
+      const creds = JSON.parse(credsJson);
+      // Validate at least one key is filled
+      const values = Object.values(creds).filter(v => v && v !== "test" && v !== "production");
+      if (values.length === 0) throw new Error("Fill in your provider credentials first.");
+      await api(`/v1/tenants/${tid}/providers`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": tenantAuth() },
+        body: JSON.stringify({
+          provider: els.providerName.value,
+          credentials: creds,
+          is_default: true
+        })
+      });
+      // Auto-fill webhook secret for Step 6
+      const whSecret = getWebhookSecretFromFields();
+      if (whSecret) els.webhookSecret.value = whSecret;
+      toast("Provider credentials saved.");
+      markDone(2);
+      markDone(3);
+      activateStep(4);
+    }
+
+    // ─── Step 4: Create Payment ───
+    function fillPayment(p) {
+      els.paymentId.value = p.id || "";
+      els.verifyPaymentId.value = p.id || "";
+      const ref = p.provider_ref || p.checkout_data?.order_id || "";
+      els.providerOrderId.value = ref;
+      state.checkout = p.checkout_data || null;
+      state.checkoutUrl = p.checkout_url || null;
+      state.provider = p.provider || els.providerName.value;
+
+      // Update Step 5 based on provider
+      const provider = state.provider;
+      const desc = $("step5desc");
+      const hint = $("step5hint");
+      if (provider === "razorpay") {
+        els.openCheckoutBtn.textContent = "Open Razorpay Payment Link";
+        els.openCheckoutBtn.disabled = !p.checkout_url;
+        desc.innerHTML = 'Opens the Razorpay Payment Link in a new tab. Use test card <strong>4111 1111 1111 1111</strong>, any future expiry, any CVV, OTP <strong>1234</strong>. After paying, Razorpay redirects back here with signature params auto-filled into Step 7.';
+        hint.textContent = "Pay via Razorpay Payment Link";
+      } else if (provider === "stripe") {
+        els.openCheckoutBtn.textContent = "Open Stripe Checkout";
+        els.openCheckoutBtn.disabled = !p.checkout_url;
+        desc.innerHTML = 'Opens Stripe hosted checkout in a new tab. Use test card <strong>4242 4242 4242 4242</strong>, any future expiry, any CVC.';
+        hint.textContent = "Pay via Stripe hosted page";
+      } else if (provider === "paytm") {
+        els.openCheckoutBtn.textContent = "Open Paytm Checkout";
+        els.openCheckoutBtn.disabled = !p.checkout_url;
+        desc.innerHTML = 'Opens Paytm checkout page. Use test card <strong>4111 1111 1111 1111</strong>, expiry any future, CVV <strong>123</strong>, OTP <strong>489871</strong>.';
+        hint.textContent = "Pay via Paytm page";
+      }
+
+      // Auto-fill webhook payload, secret, and provider dropdown
+      els.webhookProvider.value = provider;
+      if (ref) {
+        let webhookPayload;
+        if (provider === "stripe") {
+          webhookPayload = {
+            id: `evt_${Date.now()}`,
+            type: "checkout.session.completed",
+            data: {
+              object: {
+                id: ref,
+                payment_status: "paid",
+                status: "complete"
+              }
+            }
+          };
+        } else {
+          // Razorpay / Paytm format
+          webhookPayload = {
+            event: "payment.captured",
+            payload: { payment: { entity: { id: `pay_${Date.now()}`, order_id: ref, status: "captured" } } }
+          };
+        }
+        els.webhookPayload.value = JSON.stringify(webhookPayload, null, 2);
+        const whSecret = getWebhookSecretFromFields();
+        if (whSecret) els.webhookSecret.value = whSecret;
+      }
+    }
+
+    async function createPayment() {
+      if (!els.idempotencyKey.value.trim()) els.idempotencyKey.value = newKey("pay");
+      const data = await api("/v1/payments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": tenantAuth(), "Idempotency-Key": els.idempotencyKey.value.trim() },
+        body: JSON.stringify({
+          amount: Number(els.amount.value), currency: els.currency.value.trim() || "INR",
+          provider: els.providerName.value, payment_method: els.paymentMethod.value.trim(),
+          customer: { email: els.customerEmail.value.trim(), phone: els.customerPhone.value.trim() },
+          metadata: parseJson(els.paymentMetadata.value, "Metadata"),
+          return_url: els.returnUrl.value.trim(),
+          webhook_url: els.clientWebhookUrl.value.trim() || undefined
+        })
+      });
+      fillPayment(data);
+      toast(`Payment created: ${data.status}`);
+      markDone(4);
+      activateStep(5);
+    }
+
+    async function getPayment() {
+      const pid = els.paymentId.value.trim();
+      if (!pid) throw new Error("No payment ID yet.");
+      const data = await api(`/v1/payments/${pid}`, { headers: { "Authorization": tenantAuth() } });
+      fillPayment(data);
+      toast(`Status: ${data.status}`);
+    }
+
+    // ─── Step 5: Checkout ───
+    function openCheckout() {
+      const provider = state.provider;
+
+      // All providers now use a hosted standalone URL (Razorpay → Payment Link short_url).
+      if (!state.checkoutUrl) throw new Error("No checkout URL — create a payment first.");
+      toast("Opening checkout in new tab. Complete payment there; you'll be redirected back here automatically.");
+      window.open(state.checkoutUrl, "_blank");
+      markDone(5);
+      activateStep(6);
+    }
+
+    // ─── HMAC-SHA256 (works over HTTP — no crypto.subtle needed) ───
+    function hmacSha256(secretStr, messageStr) {
+      // Pure JS HMAC-SHA256 using the SHA-256 below
+      const blockSize = 64;
+      let keyBytes = strToBytes(secretStr);
+      if (keyBytes.length > blockSize) keyBytes = sha256bytes(keyBytes);
+      while (keyBytes.length < blockSize) keyBytes.push(0);
+      const opad = keyBytes.map(b => b ^ 0x5c);
+      const ipad = keyBytes.map(b => b ^ 0x36);
+      const inner = sha256bytes(ipad.concat(strToBytes(messageStr)));
+      return sha256hex(opad.concat(inner));
+    }
+    function strToBytes(s) { return Array.from(new TextEncoder().encode(s)); }
+    function sha256hex(bytes) {
+      // Minimal SHA-256 — uses the synchronous approach via array
+      let h0=0x6a09e667,h1=0xbb67ae85,h2=0x3c6ef372,h3=0xa54ff53a,h4=0x510e527f,h5=0x9b05688c,h6=0x1f83d9ab,h7=0x5be0cd19;
+      const k=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+      const msg = bytes.slice();
+      const bitLen = msg.length * 8;
+      msg.push(0x80);
+      while (msg.length % 64 !== 56) msg.push(0);
+      for (let i = 56; i >= 0; i -= 8) msg.push((bitLen / Math.pow(2, i)) & 0xff);
+      for (let off = 0; off < msg.length; off += 64) {
+        const w = [];
+        for (let i = 0; i < 16; i++) w[i] = (msg[off+i*4]<<24)|(msg[off+i*4+1]<<16)|(msg[off+i*4+2]<<8)|msg[off+i*4+3];
+        for (let i = 16; i < 64; i++) {
+          const s0 = (ror(w[i-15],7))^(ror(w[i-15],18))^(w[i-15]>>>3);
+          const s1 = (ror(w[i-2],17))^(ror(w[i-2],19))^(w[i-2]>>>10);
+          w[i] = (w[i-16]+s0+w[i-7]+s1)|0;
+        }
+        let a=h0,b=h1,c=h2,d=h3,e=h4,f=h5,g=h6,h=h7;
+        for (let i = 0; i < 64; i++) {
+          const S1=(ror(e,6))^(ror(e,11))^(ror(e,25));
+          const ch=(e&f)^((~e)&g);
+          const t1=(h+S1+ch+k[i]+w[i])|0;
+          const S0=(ror(a,2))^(ror(a,13))^(ror(a,22));
+          const maj=(a&b)^(a&c)^(b&c);
+          const t2=(S0+maj)|0;
+          h=g;g=f;f=e;e=(d+t1)|0;d=c;c=b;b=a;a=(t1+t2)|0;
+        }
+        h0=(h0+a)|0;h1=(h1+b)|0;h2=(h2+c)|0;h3=(h3+d)|0;h4=(h4+e)|0;h5=(h5+f)|0;h6=(h6+g)|0;h7=(h7+h)|0;
+      }
+      return [h0,h1,h2,h3,h4,h5,h6,h7].map(v=>(v>>>0).toString(16).padStart(8,"0")).join("");
+    }
+    function sha256bytes(bytes) {
+      const hex = sha256hex(bytes);
+      const out = [];
+      for (let i = 0; i < hex.length; i += 2) out.push(parseInt(hex.substr(i, 2), 16));
+      return out;
+    }
+    function ror(n, b) { return ((n >>> b) | (n << (32 - b))) >>> 0; }
+
+    // ─── Step 6: Webhook ───
+    async function generateWebhookSignature() {
+      const secret = els.webhookSecret.value;
+      if (!secret) throw new Error("Webhook secret is empty. Enter it in the field above (get it from your provider dashboard), or click 'Skip to Verify'.");
+      const provider = els.webhookProvider.value;
+      const payload = els.webhookPayload.value;
+
+      if (provider === "stripe") {
+        const timestamp = Math.floor(Date.now() / 1000);
+        const hex = hmacSha256(secret, `${timestamp}.${payload}`);
+        els.webhookSignature.value = `t=${timestamp},v1=${hex}`;
+      } else {
+        els.webhookSignature.value = hmacSha256(secret, payload);
+      }
+      toast("Signature generated.");
+      return els.webhookSignature.value;
+    }
+
+    async function sendWebhook() {
+      const tid = els.webhookTenantId.value.trim();
+      if (!tid) throw new Error("No tenant ID — complete Step 1.");
+      const provider = els.webhookProvider.value;
+      const sig = els.webhookSignature.value.trim() || await generateWebhookSignature();
+      // Each provider uses a different signature header
+      const sigHeaders = {
+        razorpay: { "x-razorpay-signature": sig },
+        stripe: { "stripe-signature": sig },
+        paytm: { "x-paytm-checksum": sig },
+      };
+      const res = await fetch(`${apiBase()}/v1/webhooks/${tid}/${provider}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...sigHeaders[provider] },
+        body: els.webhookPayload.value
+      });
+      const data = await res.json().catch(() => ({}));
+      pretty(els.latestOutput, data);
+      if (!res.ok) throw new Error(data?.error?.message || `HTTP ${res.status}`);
+      toast("Webhook processed. Now verify the payment (Step 7).");
+      markDone(6);
+      activateStep(7);
+    }
+
+    // ─── Step 7: Verify ───
+    async function verifyPayment() {
+      const pid = els.verifyPaymentId.value.trim();
+      if (!pid) throw new Error("No payment ID — complete Step 4.");
+      const provider = state.provider || els.providerName.value;
+      // Build verify payload based on provider
+      let verifyBody;
+      if (provider === "stripe") {
+        // Stripe verify just needs the session ID (provider_ref) — server checks status
+        verifyBody = {
+          provider_payment_id: els.providerOrderId.value.trim(), // checkout session ID
+          provider_order_id: els.providerOrderId.value.trim(),
+        };
+      } else {
+        // Razorpay: forward all razorpay_* fields the redirect carried so the
+        // adapter can verify the signature with the correct scheme
+        // (payment-link or legacy order).
+        verifyBody = {
+          provider_payment_id: els.providerPaymentId.value.trim(),
+          provider_order_id: els.providerOrderId.value.trim(),
+          signature: els.providerSignature.value.trim(),
+          extra: state.razorpayExtra || {}
+        };
+      }
+      const data = await api(`/v1/payments/${pid}/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": tenantAuth() },
+        body: JSON.stringify(verifyBody)
+      });
+      toast(`Verified! Status: ${data.status}`);
+      if (data.status === "COMPLETED") {
+        markDone(7);
+        activateStep(8);
+      }
+    }
+
+    async function checkStatus() {
+      await getPayment();
+    }
+
+    // ─── Step 8: Refund / Cancel ───
+    async function refundPayment() {
+      const pid = els.verifyPaymentId.value.trim() || els.paymentId.value.trim();
+      if (!pid) throw new Error("No payment ID.");
+      const data = await api(`/v1/payments/${pid}/refunds`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": tenantAuth(), "Idempotency-Key": newKey("refund") },
+        body: JSON.stringify({ amount: Number(els.refundAmount.value), reason: els.refundReason.value.trim() })
+      });
+      toast(`Refund: ${data.status}`);
+      markDone(8);
+    }
+
+    async function cancelPayment() {
+      const pid = els.verifyPaymentId.value.trim() || els.paymentId.value.trim();
+      if (!pid) throw new Error("No payment ID.");
+      const data = await api(`/v1/payments/${pid}/cancel`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": tenantAuth(), "Idempotency-Key": newKey("cancel") },
+        body: JSON.stringify({ reason: els.refundReason.value.trim(), refund_if_paid: false })
+      });
+      toast(`Cancel: ${data.status}`);
+      markDone(8);
+    }
+
+    async function listPayments() {
+      const data = await api("/v1/payments/failed-cancelled", {
+        headers: { "Authorization": tenantAuth() }
+      });
+      toast(`Fetched ${data.length} payment${data.length === 1 ? "" : "s"}.`);
+      markDone(9);
+    }
+
+    // ─── Wire buttons ───
+    function wire(id, fn) {
+      const btn = $(id);
+      btn.addEventListener("click", () => withLoading(btn, async () => { try { await fn(); } catch (e) { toast(e.message, false); } }));
+    }
+    wire("createTenantBtn", createTenant);
+    wire("addProviderBtn", addProviderConfig);
+    wire("createPaymentBtn", createPayment);
+    wire("getPaymentBtn", getPayment);
+    wire("generateWebhookSignatureBtn", generateWebhookSignature);
+    wire("sendWebhookBtn", sendWebhook);
+    wire("skipWebhookBtn", async () => { toast("Skipped webhook — payment will show PROCESSING until webhook arrives."); markDone(6); activateStep(7); });
+    wire("verifyBtn", verifyPayment);
+    wire("checkStatusBtn", checkStatus);
+    wire("refundBtn", refundPayment);
+    wire("cancelBtn", cancelPayment);
+    wire("listPaymentsBtn", listPayments);
+    $("openCheckoutBtn").addEventListener("click", () => { try { openCheckout(); } catch (e) { toast(e.message, false); } });
+
+    // ─── Provider credential fields toggle ───
+    function switchCredFields() {
+      const p = els.providerName.value;
+      $("credFieldsRazorpay").style.display = p === "razorpay" ? "block" : "none";
+      $("credFieldsStripe").style.display = p === "stripe" ? "block" : "none";
+      $("credFieldsPaytm").style.display = p === "paytm" ? "block" : "none";
+    }
+    els.providerName.addEventListener("change", switchCredFields);
+
+    function buildCredentialsJson() {
+      const p = els.providerName.value;
+      if (p === "razorpay") {
+        return JSON.stringify({
+          key_id: $("credRzpKeyId").value.trim(),
+          key_secret: $("credRzpKeySecret").value.trim(),
+          webhook_secret: $("credRzpWebhookSecret").value.trim()
+        });
+      } else if (p === "stripe") {
+        return JSON.stringify({
+          secret_key: $("credStripeSecretKey").value.trim(),
+          webhook_secret: $("credStripeWebhookSecret").value.trim()
+        });
+      } else if (p === "paytm") {
+        return JSON.stringify({
+          merchant_id: $("credPaytmMid").value.trim(),
+          merchant_key: $("credPaytmKey").value.trim(),
+          webhook_secret: $("credPaytmKey").value.trim(),
+          environment: $("credPaytmEnv").value
+        });
+      }
+      return "{}";
+    }
+
+    function getWebhookSecretFromFields() {
+      const p = els.providerName.value;
+      if (p === "razorpay") return $("credRzpWebhookSecret").value.trim();
+      if (p === "stripe") return $("credStripeWebhookSecret").value.trim();
+      if (p === "paytm") return $("credPaytmKey").value.trim();
+      return "";
+    }
+
+    // ─── Init ───
+    function applyCallbackParams() {
+      const params = new URLSearchParams(window.location.search);
+      const paymentId = params.get("razorpay_payment_id");
+      const orderId = params.get("razorpay_order_id");
+      const linkId = params.get("razorpay_payment_link_id");
+      const signature = params.get("razorpay_signature");
+
+      if (!paymentId && !orderId && !linkId && !signature) return;
+
+      els.providerName.value = "razorpay";
+      els.webhookProvider.value = "razorpay";
+      els.providerPaymentId.value = paymentId || "";
+      // For payment-link redirects, the "order id" field doubles as the link id
+      // so the adapter can pick the right scheme.
+      els.providerOrderId.value = orderId || linkId || "";
+      els.providerSignature.value = signature || "";
+
+      // Stash all razorpay_* params so verify can forward them as `extra`
+      // — the adapter needs payment_link_id + reference_id + status to recompute
+      // the payment-link signature.
+      const extra = {};
+      for (const [k, v] of params.entries()) {
+        if (k.startsWith("razorpay_")) extra[k] = v;
+      }
+      state.razorpayExtra = extra;
+
+      // If the redirect carried our internal payment id as the link reference,
+      // pre-fill Step 7 so the user can verify in one click.
+      const ourPid = params.get("razorpay_payment_link_reference_id");
+      if (ourPid) els.verifyPaymentId.value = ourPid;
+
+      toast("Razorpay callback received. Review Step 7 and verify the payment.");
+      markDone(5);
+      activateStep(7);
+    }
+
+    applyCallbackParams();
+    els.apiBase.value = window.location.origin;
+    els.tenantSlug.value = `console-${Date.now()}`;
+    els.idempotencyKey.value = newKey("pay");
+    switchCredFields();
+    checkHealth();
+  </script>
+</body>
+</html>
